@@ -1,0 +1,27 @@
+name: Mirror to GitHub
+
+on:
+  push:
+  delete:
+  workflow_dispatch:
+
+jobs:
+  mirror:
+    if: ${{ github.repository == 'apokl/human-queue' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mirror branches and tags to GitHub
+        env:
+          SOURCE_TOKEN: ${{ secrets.GV_SOURCE_TOKEN }}
+          TARGET_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
+        run: |
+          set -euo pipefail
+          SOURCE="https://apokl:${SOURCE_TOKEN}@gitverse.ru/apokl/human-queue.git"
+          TARGET="https://apokaliach:${TARGET_TOKEN}@github.com/apokaliach/human-queue.git"
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+          git init --bare -q "$WORK/mirror.git"
+          git -C "$WORK/mirror.git" fetch --prune --force "$SOURCE" \
+            '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+          git -C "$WORK/mirror.git" push --prune --force "$TARGET" \
+            '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'

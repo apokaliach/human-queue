@@ -1,0 +1,34 @@
+name: Mirror to GitVerse
+
+on:
+  push:
+  delete:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-to-gitverse
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: ${{ github.repository == 'apokaliach/human-queue' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mirror branches and tags to GitVerse
+        env:
+          SOURCE_TOKEN: ${{ github.token }}
+          TARGET_TOKEN: ${{ secrets.GITVERSE_TOKEN }}
+        run: |
+          set -euo pipefail
+          SOURCE="https://x-access-token:${SOURCE_TOKEN}@github.com/apokaliach/human-queue.git"
+          TARGET="https://apokl:${TARGET_TOKEN}@gitverse.ru/apokl/human-queue.git"
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+          git init --bare -q "$WORK/mirror.git"
+          git -C "$WORK/mirror.git" fetch --prune --force "$SOURCE" \
+            '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+          git -C "$WORK/mirror.git" push --prune --force "$TARGET" \
+            '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
