@@ -14,6 +14,8 @@ jobs:
         env:
           SOURCE_TOKEN: ${{ secrets.GV_SOURCE_TOKEN }}
           TARGET_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
+          EVENT_NAME: ${{ gitverse.event_name }}
+          EVENT_REF: ${{ gitverse.ref }}
         run: |
           set -euo pipefail
           SOURCE="https://apokl:${SOURCE_TOKEN}@gitverse.ru/apokl/human-queue.git"
@@ -23,5 +25,20 @@ jobs:
           git init --bare -q "$WORK/mirror.git"
           git -C "$WORK/mirror.git" fetch --prune --force "$SOURCE" \
             '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+
+          # Suppress the echo workflow triggered by the mirror push itself.
+          if [ "$EVENT_NAME" != "workflow_dispatch" ] && [ -n "$EVENT_REF" ]; then
+            src_sha="$(git -C "$WORK/mirror.git" rev-parse --verify --quiet "$EVENT_REF" || true)"
+            dst_sha="$(git ls-remote "$TARGET" "$EVENT_REF" | awk 'NR==1{print $1}')"
+            if [ "$EVENT_NAME" = "delete" ] && [ -z "$src_sha" ] && [ -z "$dst_sha" ]; then
+              echo "Already in sync ($EVENT_REF deleted); skipping."
+              exit 0
+            fi
+            if [ "$EVENT_NAME" != "delete" ] && [ -n "$src_sha" ] && [ "$src_sha" = "$dst_sha" ]; then
+              echo "Already in sync ($EVENT_REF); skipping."
+              exit 0
+            fi
+          fi
+
           git -C "$WORK/mirror.git" push --prune --force "$TARGET" \
             '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
